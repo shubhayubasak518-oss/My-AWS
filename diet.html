@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Diet Chart — Personalized Plan</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      background: #f7f9fc;
+      color: #333;
+    }
+    header {
+      background: #0077b6;
+      color: white;
+      padding: 15px 20px;
+    }
+    header .logo {
+      margin: 0;
+    }
+    nav a {
+      color: white;
+      text-decoration: none;
+      margin-left: 15px;
+    }
+    .container {
+      max-width: 900px;
+      margin: auto;
+      padding: 20px;
+    }
+    .card {
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.1);
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 10px;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      font-weight: bold;
+    }
+    input, select {
+      padding: 8px;
+      margin-top: 4px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+    }
+    button {
+      background: #0077b6;
+      color: white;
+      padding: 10px 15px;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #023e8a;
+    }
+    .muted {
+      font-size: 0.9em;
+      color: #666;
+    }
+    footer {
+      background: #0077b6;
+      color: white;
+      text-align: center;
+      padding: 10px;
+      margin-top: 20px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container header-inner">
+      <h1 class="logo">Diet Chart</h1>
+      <nav>
+        <a href="#">Home</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <h3>Create a Personalized Diet Chart</h3>
+      <p class="muted">Fill the parameters below to get a personalized calorie target and daily meal breakdown. You can either set a <strong>custom daily change</strong> (kcal) or set a <strong>target weight</strong> + duration to compute the required daily change automatically.</p>
+
+      <div class="grid-2">
+        <label>Current weight (kg)<input id="d_weight" type="number" value="70"></label>
+        <label>Target weight (kg, optional)<input id="d_targetWeight" type="number" placeholder="e.g. 65"></label>
+        <label>Height (cm)<input id="d_height" type="number" value="170"></label>
+        <label>Age<input id="d_age" type="number" value="25"></label>
+        <label>Gender
+          <select id="d_gender">
+            <option value="male">Male</option>
+            <option value="female">Female</option>
+          </select>
+        </label>
+        <label>Activity level
+          <select id="d_activity">
+            <option value="1.2">Sedentary</option>
+            <option value="1.375">Light</option>
+            <option value="1.55" selected>Moderate</option>
+            <option value="1.725">Active</option>
+            <option value="1.9">Very active</option>
+          </select>
+        </label>
+        <label>Goal
+          <select id="d_goal">
+            <option value="maintain">Maintain</option>
+            <option value="lose">Lose weight</option>
+            <option value="gain">Gain weight</option>
+          </select>
+        </label>
+        <label>Weeks to reach target (if target weight set)
+          <input id="d_weeks" type="number" min="1" placeholder="e.g. 8">
+        </label>
+        <label>Custom daily change (kcal/day)
+          <input id="d_goalRate" type="number" value="300">
+          <small class="muted">Overrides computed daily change if >0</small>
+        </label>
+      </div>
+
+      <div class="actions" style="margin-top:15px;">
+        <button id="generatePlanBtn">Generate Diet Chart</button>
+      </div>
+
+      <div id="dietResults" style="margin-top:16px"></div>
+    </section>
+  </main>
+
+  <footer>
+    © 2025 Calorie & Diet Tracker
+  </footer>
+
+  <script>
+    function calcBMR_local({sex, weightKg, heightCm, age}) {
+      const w = Number(weightKg);
+      const h = Number(heightCm);
+      const a = Number(age);
+      return 10 * w + 6.25 * h - 5 * a + (sex === 'female' ? -161 : 5);
+    }
+
+    function macrosFromCalories_local(calories){
+      const pCal = calories * 0.30;
+      const cCal = calories * 0.45;
+      const fCal = calories * 0.25;
+      return { protein_g: Math.round(pCal/4), carbs_g: Math.round(cCal/4), fat_g: Math.round(fCal/9) };
+    }
+
+    document.getElementById('generatePlanBtn').addEventListener('click', () => {
+      const weight = Number(document.getElementById('d_weight').value);
+      const targetWeight = Number(document.getElementById('d_targetWeight').value) || null;
+      const height = Number(document.getElementById('d_height').value);
+      const age = Number(document.getElementById('d_age').value);
+      const sex = document.getElementById('d_gender').value;
+      const activity = Number(document.getElementById('d_activity').value);
+      const goal = document.getElementById('d_goal').value;
+      const weeks = Number(document.getElementById('d_weeks').value) || null;
+      let customRate = Number(document.getElementById('d_goalRate').value) || 0;
+
+      if (!weight || !height || !age) { alert('Enter weight/height/age'); return; }
+
+      const bmr = calcBMR_local({sex, weightKg:weight, heightCm:height, age});
+      const tdee = Math.round(bmr * activity);
+      let neededDailyChange = 0;
+
+      if (targetWeight && weeks) {
+        const kgDiff = weight - targetWeight;
+        const totalKcalChange = kgDiff * 7700;
+        neededDailyChange = Math.round(totalKcalChange / (weeks * 7));
+      }
+
+      let dailyChange = 0;
+      if (customRate > 0) {
+        dailyChange = customRate * (goal === 'gain' ? +1 : (goal === 'lose' ? -1 : 0));
+      } else if (targetWeight && weeks) {
+        if (Math.abs(neededDailyChange) > 0) {
+          dailyChange = (weight > targetWeight) ? -Math.abs(neededDailyChange) : Math.abs(neededDailyChange);
+        }
+      } else {
+        if (goal === 'lose') dailyChange = -300;
+        else if (goal === 'gain') dailyChange = 300;
+        else dailyChange = 0;
+      }
+
+      const dailyTarget = Math.round(tdee + dailyChange);
+      const macros = macrosFromCalories_local(dailyTarget);
+
+      const breakfast = Math.round(dailyTarget * 0.25);
+      const lunch = Math.round(dailyTarget * 0.35);
+      const dinner = Math.round(dailyTarget * 0.30);
+      const snacks = dailyTarget - (breakfast + lunch + dinner);
+
+      const out = document.getElementById('dietResults');
+      out.innerHTML = `
+        <h4>Personalized Summary</h4>
+        <div><strong>BMR</strong>: ${Math.round(bmr)} kcal/day</div>
+        <div><strong>Maintenance (TDEE)</strong>: ${tdee} kcal/day</div>
+        <div><strong>Daily change applied</strong>: ${dailyChange} kcal/day (${dailyChange<0 ? 'deficit' : (dailyChange>0 ? 'surplus':'none')})</div>
+        <div><strong>Recommended daily target</strong>: ${dailyTarget} kcal/day</div>
+        <div><strong>Macros</strong>: ${macros.protein_g}g protein • ${macros.carbs_g}g carbs • ${macros.fat_g}g fat</div>
+        <hr />
+        <h4>Suggested Meal Split</h4>
+        <ul>
+          <li><strong>Breakfast</strong> (~${breakfast} kcal): Oats (50-70g) with fruit + low-fat milk OR 2 boiled eggs</li>
+          <li><strong>Lunch</strong> (~${lunch} kcal): 1 cup brown rice or 2 chapatis + 100g grilled chicken/fish + salad</li>
+          <li><strong>Dinner</strong> (~${dinner} kcal): Vegetable soup + 1 serving lean protein + small carbs</li>
+          <li><strong>Snacks</strong> (~${snacks} kcal): Fruits, yogurt, handful of nuts</li>
+        </ul>
+        <p class="muted"><strong>Note:</strong> These are sample suggestions — adjust portions as needed. 1 kg body fat ≈ 7700 kcal; weight changes are estimates.</p>
+      `;
+    });
+  </script>
+</body>
+</html>
